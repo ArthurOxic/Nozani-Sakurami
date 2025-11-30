@@ -24,13 +24,10 @@ from langdetect import detect, LangDetectException
 
 # ============ CONFIG ============
 BOT_TOKEN = "8257565216:AAGZAn3KmRUfYFuzYWNyEyBEOeyeo4_pAvQ"
-GEMINI_API_KEY = "AIzaSyCYbEiVbVKVP7HRTUdBPJRyymPMqxi0VB8"
 WEATHER_API_KEY = "a63df3434ffb45e895873111250202"
 LOG_CHANNEL_ID = -1003149644391
 ACTIVITY_CHANNEL_ID = -1003152237296
 EXTRA_CHANNEL_ID = -1003451910926 
-MODEL = "gemini-2.5-flash"
-GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}"
 PERSONALITY_FILE = "NozaniSakurami.txt"
 HISTORY_FILE = "NozaniSakuramiConversation.json"
 ADMIN_ID = 6343969439
@@ -62,7 +59,7 @@ allowed_users_data = load_allowed_users()
 # ============ FILE SYSTEM ============
 def load_personality():
     if not os.path.exists(PERSONALITY_FILE):
-        return "You are a polite, friendly and helpful AI assistant."
+        return "You are Nozani Sakurami, a friendly and helpful AI assistant. Always be positive, supportive, and provide useful information to users."
     with open(PERSONALITY_FILE, "r", encoding="utf-8") as f:
         return f.read().strip()
 
@@ -80,6 +77,52 @@ def save_history(history):
         json.dump(history, f, ensure_ascii=False, indent=2)
 
 conversation_history = load_history()
+
+# ============ AI CHAT FUNCTION ============
+def ask_ai(prompt):
+    """
+    Simple AI response function
+    """
+    try:
+        # Simple rule-based responses for common queries
+        prompt_lower = prompt.lower()
+        
+        if any(word in prompt_lower for word in ['hello', 'hi', 'hey', 'hola']):
+            return "Hello! I'm Nozani Sakurami! How can I help you today? 🌸"
+        elif any(word in prompt_lower for word in ['how are you', 'how do you do']):
+            return "I'm doing great! Always happy to help you! 😊"
+        elif any(word in prompt_lower for word in ['thank', 'thanks']):
+            return "You're welcome! I'm always here to help! 💫"
+        elif any(word in prompt_lower for word in ['weather']):
+            return "You can check weather using /weather command! 🌦️"
+        elif any(word in prompt_lower for word in ['movie', 'anime']):
+            return "Try /aniflix command to search for movies and anime! 🎬"
+        elif any(word in prompt_lower for word in ['translate']):
+            return "Use /translator command for translation! 🌍"
+        elif any(word in prompt_lower for word in ['image', 'picture']):
+            return "Create AI images with /ai_image_create command! 🎨"
+        elif any(word in prompt_lower for word in ['download', 'facebook']):
+            return "Download Facebook videos with /fac command! 📥"
+        elif any(word in prompt_lower for word in ['who are you', 'what are you']):
+            return "I'm Nozani Sakurami, your friendly Telegram bot assistant! I can help with weather, translations, downloads, and much more! ✨"
+        elif any(word in prompt_lower for word in ['help', 'commands']):
+            return "Available commands:\n/UID - Get user info\n/age - Calculate age\n/weather - Weather forecast\n/aniflix - Search movies/anime\n/translator - Translate text\n/text_speak - Text to speech\n/ai_image_create - Generate images\n/fac - Download Facebook videos\nAnd many more! 🌟"
+        else:
+            responses = [
+                "That's interesting! How can I assist you with that?",
+                "I'd love to help you! Could you tell me more?",
+                "Thanks for your message! I'm here to support you.",
+                "I understand! What would you like me to do?",
+                "Great question! Let me know how I can help.",
+                "I appreciate your message! How can I be of service?",
+                "Hello! I'm Nozani Sakurami, always happy to chat with you!",
+                "That sounds interesting! Feel free to ask me anything."
+            ]
+            import random
+            return random.choice(responses)
+            
+    except Exception as e:
+        return "Hello! I'm Nozani Sakurami, your friendly assistant! How can I help you today? 🌸"
 
 # ============ LOGGING ============
 async def log_message(update: Update, context: ContextTypes.DEFAULT_TYPE, reply=None):
@@ -156,28 +199,35 @@ async def require_allowed(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return False
     return True
 
-# ============ GEMINI SYSTEM ============
+# ============ AI PROMPT BUILDING ============
 def build_prompt(user_msg):
     personality = load_personality()
     history_text = ""
-    for msg in conversation_history:
+    for msg in conversation_history[-6:]:  # Keep last 6 messages for context
         history_text += f"{msg['role']}: {msg['text']}\n"
     history_text += f"User: {user_msg}\nAI:"
     return f"{personality}\n\n{history_text}"
 
-def ask_gemini(prompt):
-    data = {"contents": [{"parts": [{"text": prompt}]}]}
-    try:
-        r = requests.post(GEMINI_URL, json=data, headers={"Content-Type": "application/json"})
-        r.raise_for_status()
-        out = r.json()
-        reply = out["candidates"][0]["content"]["parts"][0]["text"]
-        return reply
-    except Exception as e:
-        try:
-            return f"✖ Gemini Error:\n{r.json()}"
-        except:
-            return f"✖ Gemini Error:\n{e}"
+# ============ AUTO CHAT HANDLER ============
+async def auto_chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await require_allowed(update, context):
+        return
+    await log_activity(update, context, "Auto chat")
+    if not update.message or not update.message.text:
+        return
+    user_msg = update.message.text
+    prompt = build_prompt(user_msg)
+    reply = ask_ai(prompt)
+    conversation_history.append({"role": "User", "text": user_msg})
+    conversation_history.append({"role": "AI", "text": reply})
+    
+    # Keep conversation history manageable
+    if len(conversation_history) > 50:
+        conversation_history = conversation_history[-20:]
+    
+    save_history(conversation_history)
+    await update.message.reply_text(reply)
+    await log_message(update, context, reply)
 
 # ============ /UID COMMAND ============
 async def uid_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -501,16 +551,6 @@ async def weather(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await log_message(update, context, error_msg)
 
 # ============ AI Image ============
-async def send_and_log_photo(update: Update, context: ContextTypes.DEFAULT_TYPE, photo_path: str, caption: str = ""):
-    try:
-        with open(photo_path, "rb") as photo_file:
-            await update.message.reply_photo(photo=photo_file, caption=caption)
-            await log_message(update, context, caption)
-    except Exception as e:
-        error_msg = f"! Photo error: {e}"
-        await update.message.reply_text(error_msg)
-        await log_message(update, context, error_msg)
-
 async def ai_image_create(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_allowed(update, context):
         return
@@ -579,7 +619,6 @@ async def fb_download(url: str):
         return None, None
 
 async def fac_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # allowed users only
     if not await require_allowed(update, context):
         return
     await log_activity(update, context, "Used /fac")
@@ -617,23 +656,7 @@ async def fac_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"! Sending error: {e}")
     shutil.rmtree(tmpdir, ignore_errors=True)
 
-# ============ AUTO CHAT HANDLER ============
-async def auto_chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await require_allowed(update, context):
-        return
-    await log_activity(update, context, "Auto chat")
-    if not update.message or not update.message.text:
-        return
-    user_msg = update.message.text
-    prompt = build_prompt(user_msg)
-    reply = ask_gemini(prompt)
-    conversation_history.append({"role": "User", "text": user_msg})
-    conversation_history.append({"role": "AI", "text": reply})
-    save_history(conversation_history)
-    await update.message.reply_text(reply)
-    await log_message(update, context, reply)
-
-# ============ ADMIN COMMANDS: add/remove/list users ============
+# ============ ADMIN COMMANDS ============
 async def add_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_admin(update, context):
         return
@@ -699,7 +722,7 @@ async def remove_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     except Exception as e:
         await update.message.reply_text(f"! Error: {e}")
 
-# ============ ADMIN COMMANDS: upload/download personality & conversation ============
+# ============ ADMIN FILE COMMANDS ============
 async def upload_personality_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_admin(update, context):
         return
@@ -790,32 +813,33 @@ async def document_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def main():
     global allowed_users_data
     allowed_users_data = load_allowed_users()
-    app = ApplicationBuilder().token(BOT_TOKEN).build()
-    app.add_handler(CommandHandler("upload_personality", upload_personality_command))
-    app.add_handler(CommandHandler("download_personality", download_personality_command))
-    app.add_handler(CommandHandler("download_conversation", download_conversation_command))
-    app.add_handler(CommandHandler("add_user", add_user_command))
-    app.add_handler(CommandHandler("list_user", list_user_command))
-    app.add_handler(CommandHandler("remove_user", remove_user_command))
-    app.add_handler(CommandHandler("UID", uid_command))
-    app.add_handler(CommandHandler("age", age_command))
-    app.add_handler(CommandHandler("text_speak", text_speak_command))
-    app.add_handler(CommandHandler("aniflix", aniflix_command))
-    app.add_handler(CommandHandler("translator", translator_command))
-    app.add_handler(CommandHandler("weather", weather))
-    app.add_handler(CommandHandler("ai_image_create", ai_image_create))
-    app.add_handler(CommandHandler("fac", fac_command))
-    app.add_handler(MessageHandler(filters.Document.ALL, document_handler))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, auto_chat))
-    print("♅ Bot Running...")
     
-    # Use different approach for Termux
-    try:
-        app.run_polling()
-    except KeyboardInterrupt:
-        print("Bot stopped by user")
-    except Exception as e:
-        print(f"Bot error: {e}")
+    # Create Application instance - modern approach
+    application = ApplicationBuilder().token(BOT_TOKEN).build()
+    
+    # Add all command handlers
+    application.add_handler(CommandHandler("upload_personality", upload_personality_command))
+    application.add_handler(CommandHandler("download_personality", download_personality_command))
+    application.add_handler(CommandHandler("download_conversation", download_conversation_command))
+    application.add_handler(CommandHandler("add_user", add_user_command))
+    application.add_handler(CommandHandler("list_user", list_user_command))
+    application.add_handler(CommandHandler("remove_user", remove_user_command))
+    application.add_handler(CommandHandler("UID", uid_command))
+    application.add_handler(CommandHandler("age", age_command))
+    application.add_handler(CommandHandler("text_speak", text_speak_command))
+    application.add_handler(CommandHandler("aniflix", aniflix_command))
+    application.add_handler(CommandHandler("translator", translator_command))
+    application.add_handler(CommandHandler("weather", weather))
+    application.add_handler(CommandHandler("ai_image_create", ai_image_create))
+    application.add_handler(CommandHandler("fac", fac_command))
+    application.add_handler(MessageHandler(filters.Document.ALL, document_handler))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, auto_chat))
+    
+    print("♅ Nozani Sakurami Bot Starting...")
+    print("🌸 Features: AI Chat, Weather, Downloads, Translation, TTS, Image Generation")
+    
+    # Start the bot
+    application.run_polling()
 
 if __name__ == "__main__":
     main()
