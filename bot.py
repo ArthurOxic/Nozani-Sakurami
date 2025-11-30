@@ -24,7 +24,7 @@ from langdetect import detect, LangDetectException
 
 # ============ CONFIG ============
 BOT_TOKEN = "8257565216:AAGZAn3KmRUfYFuzYWNyEyBEOeyeo4_pAvQ"
-GEMINI_API_KEY = "AIzaSyA2vPIe8VhHuoBSbaIbIjTWooBxHZCBszo"
+GEMINI_API_KEY = "AIzaSyCYbEiVbVKVP7HRTUdBPJRyymPMqxi0VB8"
 WEATHER_API_KEY = "a63df3434ffb45e895873111250202"
 LOG_CHANNEL_ID = -1003149644391
 ACTIVITY_CHANNEL_ID = -1003152237296
@@ -43,6 +43,7 @@ def ensure_allowed_users_file():
         data = {"admin": ADMIN_ID, "allowed": [ADMIN_ID]}
         with open(ALLOWED_USERS_FILE, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+
 def load_allowed_users():
     ensure_allowed_users_file()
     try:
@@ -50,9 +51,11 @@ def load_allowed_users():
             return json.load(f)
     except Exception:
         return {"admin": ADMIN_ID, "allowed": [ADMIN_ID]}
+
 def save_allowed_users(data):
     with open(ALLOWED_USERS_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+
 ensure_allowed_users_file()
 allowed_users_data = load_allowed_users()
 
@@ -62,6 +65,7 @@ def load_personality():
         return "You are a polite, friendly and helpful AI assistant."
     with open(PERSONALITY_FILE, "r", encoding="utf-8") as f:
         return f.read().strip()
+
 def load_history():
     if os.path.exists(HISTORY_FILE):
         try:
@@ -70,9 +74,11 @@ def load_history():
         except:
             return []
     return []
+
 def save_history(history):
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False, indent=2)
+
 conversation_history = load_history()
 
 # ============ LOGGING ============
@@ -103,6 +109,7 @@ async def log_message(update: Update, context: ContextTypes.DEFAULT_TYPE, reply=
         await context.bot.send_message(LOG_CHANNEL_ID, log_text)
     except Exception as e:
         print("Log error:", e)
+
 async def log_activity(update: Update, context: ContextTypes.DEFAULT_TYPE, action="Message"):
     try:
         user = update.effective_user
@@ -122,6 +129,7 @@ async def log_activity(update: Update, context: ContextTypes.DEFAULT_TYPE, actio
 # ============ PERMISSION HELPERS ============
 def is_admin(user_id):
     return user_id == ADMIN_ID
+
 def is_allowed_user_id(user_id):
     global allowed_users_data
     try:
@@ -129,6 +137,7 @@ def is_allowed_user_id(user_id):
         return user_id in allowed_list or user_id == ADMIN_ID
     except Exception:
         return user_id == ADMIN_ID
+
 async def require_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not is_admin(user.id):
@@ -136,6 +145,7 @@ async def require_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await log_activity(update, context, "Blocked non-admin attempt")
         return False
     return True
+
 async def require_allowed(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if is_admin(user.id):
@@ -154,6 +164,7 @@ def build_prompt(user_msg):
         history_text += f"{msg['role']}: {msg['text']}\n"
     history_text += f"User: {user_msg}\nAI:"
     return f"{personality}\n\n{history_text}"
+
 def ask_gemini(prompt):
     data = {"contents": [{"parts": [{"text": prompt}]}]}
     try:
@@ -244,13 +255,16 @@ LANGUAGE_MAP = {
     'uk': 'uk', 'el': 'el', 'he': 'he', 'th': 'th', 'vi': 'vi', 'id': 'id',
     'fa': 'fa', 'ur': 'ur',
 }
+
 LANGUAGE_NAMES = {code: code.upper() for code in LANGUAGE_MAP.keys()}
+
 def detect_language(text):
     try:
         lang_code = detect(text)
         return LANGUAGE_MAP.get(lang_code, 'en')
     except LangDetectException:
         return 'en'
+
 async def speak_and_send(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str, lang='auto'):
     try:
         detected_lang = detect_language(text) if lang == 'auto' else LANGUAGE_MAP.get(lang, 'en')
@@ -273,6 +287,7 @@ async def speak_and_send(update: Update, context: ContextTypes.DEFAULT_TYPE, tex
     except Exception as e:
         await update.message.reply_text(f"! Voice error: {e}")
         return None
+
 async def text_speak_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_allowed(update, context):
         return
@@ -298,6 +313,7 @@ async def text_speak_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
 MOVIE_API_KEY = "cd1eb71"
 MOVIE_BASE_URL = "https://www.omdbapi.com/"
 ANIME_API_URL = "https://api.jikan.moe/v4/anime"
+
 def get_movie_info(title):
     params = {"t": title, "apikey": MOVIE_API_KEY}
     r = requests.get(MOVIE_BASE_URL, params=params).json()
@@ -316,6 +332,7 @@ def get_movie_info(title):
         f"➪ Plot: {r.get('Plot')}\n"
     )
     return msg, poster
+
 def search_anime(title):
     response = requests.get(ANIME_API_URL, params={"q": title, "limit": 10})
     if response.status_code != 200:
@@ -335,6 +352,7 @@ def search_anime(title):
         f"➪ {anime.get('url')}\n"
     )
     return msg, poster
+
 async def aniflix_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_allowed(update, context):
         return
@@ -381,6 +399,7 @@ def translate_google_fallback(text, target_lang):
         data = response.json()
         return data[0][0][0]
     return None
+
 async def translator_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_allowed(update, context):
         return
@@ -491,6 +510,7 @@ async def send_and_log_photo(update: Update, context: ContextTypes.DEFAULT_TYPE,
         error_msg = f"! Photo error: {e}"
         await update.message.reply_text(error_msg)
         await log_message(update, context, error_msg)
+
 async def ai_image_create(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_allowed(update, context):
         return
@@ -557,6 +577,7 @@ async def fb_download(url: str):
         print("FB Download Error:", e)
         shutil.rmtree(tmpdir, ignore_errors=True)
         return None, None
+
 async def fac_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # allowed users only
     if not await require_allowed(update, context):
@@ -634,6 +655,7 @@ async def add_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await log_activity(update, context, f"Added user {uid}")
     except Exception as e:
         await update.message.reply_text(f"! Error: {e}")
+
 async def list_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_admin(update, context):
         return
@@ -651,6 +673,7 @@ async def list_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             msg += f"• {u}\n"
     await update.message.reply_text(msg, parse_mode="Markdown")
     await log_activity(update, context, "Listed allowed users")
+
 async def remove_user_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_admin(update, context):
         return
@@ -686,6 +709,7 @@ async def upload_personality_command(update: Update, context: ContextTypes.DEFAU
     await update.message.reply_text(
         "❏ Now send the personality text file (as a .txt document).\n"
         "❏ The first valid uploaded document (from you) will replace the current personality file.")
+
 async def download_personality_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_admin(update, context):
         return
@@ -699,6 +723,7 @@ async def download_personality_command(update: Update, context: ContextTypes.DEF
         await log_activity(update, context, " Sent personality file to admin")
     except Exception as e:
         await update.message.reply_text(f"! Error sending file: {e}")
+
 async def download_conversation_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_admin(update, context):
         return
@@ -712,6 +737,7 @@ async def download_conversation_command(update: Update, context: ContextTypes.DE
         await log_activity(update, context, "Sent conversation history to admin")
     except Exception as e:
         await update.message.reply_text(f"! Error sending file: {e}")
+
 async def document_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if user is None:
@@ -761,7 +787,7 @@ async def document_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await log_activity(update, context, f"Upload failed: {e}")
 
 # ============ STARTUP & HANDLERS ============
-async def main():
+def main():
     global allowed_users_data
     allowed_users_data = load_allowed_users()
     app = ApplicationBuilder().token(BOT_TOKEN).build()
@@ -782,9 +808,14 @@ async def main():
     app.add_handler(MessageHandler(filters.Document.ALL, document_handler))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, auto_chat))
     print("♅ Bot Running...")
-    await app.run_polling()
+    
+    # Use different approach for Termux
+    try:
+        app.run_polling()
+    except KeyboardInterrupt:
+        print("Bot stopped by user")
+    except Exception as e:
+        print(f"Bot error: {e}")
 
 if __name__ == "__main__":
-    import nest_asyncio
-    nest_asyncio.apply()
-    asyncio.run(main())
+    main()
